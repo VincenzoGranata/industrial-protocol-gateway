@@ -74,11 +74,10 @@ def encode_value(
     if datatype is DataType.BOOL:
         return [1 if value else 0]
     fmt = _FORMATS[datatype]
-    if fmt in "hHiI":
-        if isinstance(value, float):
-            if not value.is_integer():
-                raise ValueError(f"{datatype} cannot represent {value}")
-            value = int(value)
+    if fmt in "hHiI" and isinstance(value, float):
+        if not value.is_integer():
+            raise ValueError(f"{datatype} cannot represent {value}")
+        value = int(value)
     try:
         canonical = struct.pack(">" + fmt, value)
     except struct.error as exc:
