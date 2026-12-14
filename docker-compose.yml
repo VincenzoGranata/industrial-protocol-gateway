@@ -1,0 +1,38 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  modbus-sim:
+    build: .
+    entrypoint: ["ipgw-sim", "modbus", "--host", "0.0.0.0", "--port", "5020"]
+    command: []
+    healthcheck:
+      disable: true
+    ports:
+      - "5020:5020"
+
+  opcua-sim:
+    build: .
+    entrypoint: ["ipgw-sim", "opcua", "--endpoint", "opc.tcp://0.0.0.0:4840/ipgw/"]
+    command: []
+    healthcheck:
+      disable: true
+    ports:
+      - "4840:4840"
+
+  gateway:
+    build: .
+    command: ["run", "--config", "/etc/ipgw/docker.yaml"]
+    volumes:
+      - ./docker/gateway.yaml:/etc/ipgw/docker.yaml:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      - mosquitto
+      - modbus-sim
+      - opcua-sim
+    restart: unless-stopped
