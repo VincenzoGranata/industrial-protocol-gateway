@@ -27,6 +27,10 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=args.log_level.upper(), format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
     )
+    logging.getLogger("asyncua").setLevel(logging.WARNING)
+    if sys.platform == "win32":
+        # The MQTT client relies on add_reader(), which the Proactor loop lacks.
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     try:
         config = load_config(args.config)
     except (OSError, ValidationError) as exc:

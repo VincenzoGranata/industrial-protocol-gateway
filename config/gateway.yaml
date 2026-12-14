@@ -1,0 +1,83 @@
+# Example configuration wired to the bundled simulators.
+devices:
+  - name: skid-01
+    protocol: modbus
+    host: 127.0.0.1
+    port: 5020
+    unit_id: 1
+    poll_interval: 1.0
+    timeout: 2.0
+    backoff: { initial: 1.0, maximum: 30.0, factor: 2.0 }
+    tags:
+      - name: pump.speed_sp
+        description: Pump speed setpoint
+        address: 0
+        datatype: uint16
+        unit: rpm
+      - name: tank.temperature
+        address: 1
+        datatype: int16
+        scale: 0.1
+        unit: degC
+        deadband: 0.2
+      - name: line.pressure
+        address: 2
+        datatype: float32
+        unit: bar
+        deadband: 0.05
+      - name: line.pieces
+        address: 4
+        datatype: uint32
+        word_order: little
+      - name: line.flow
+        address: 6
+        datatype: float32
+        word_order: little
+        unit: m3/h
+        deadband: 0.1
+      - name: pump.current
+        address: 0
+        register_type: input
+        datatype: uint16
+        scale: 0.01
+        unit: A
+        deadband: 0.05
+      - name: pump.running
+        address: 0
+        register_type: coil
+        datatype: bool
+
+  - name: oven-01
+    protocol: opcua
+    endpoint: opc.tcp://127.0.0.1:4840/ipgw/
+    poll_interval: 2.0
+    tags:
+      - name: oven.temperature
+        node_id: "ns=2;s=Oven.Temperature"
+        datatype: float64
+        unit: degC
+        deadband: 0.5
+      - name: oven.setpoint
+        node_id: "ns=2;s=Oven.Setpoint"
+        datatype: float64
+        unit: degC
+      - name: oven.heater_on
+        node_id: "ns=2;s=Oven.HeaterOn"
+        datatype: bool
+      - name: oven.cycles
+        node_id: "ns=2;s=Oven.CycleCount"
+        datatype: uint32
+
+mqtt:
+  host: 127.0.0.1
+  port: 1883
+  group_id: plant
+  edge_node_id: gateway-01
+
+api:
+  host: 0.0.0.0
+  port: 8080
+  write_allowlist:
+    - pump.speed_sp
+    - pump.running
+    - oven.setpoint

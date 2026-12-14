@@ -87,7 +87,7 @@ class DevicePoller:
                     self.connector.read(self.device.tags), self.device.timeout
                 )
             except (ConnectorError, TimeoutError, OSError) as exc:
-                log.warning("poll of %s failed: %s", self.device.name, exc)
+                log.warning("poll of %s failed: %r", self.device.name, exc)
                 await self._on_failure()
                 return False
         self.metrics.set("ipgw_device_connected", 1, self._labels)

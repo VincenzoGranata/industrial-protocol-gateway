@@ -58,38 +58,52 @@ def plan_reads(
 class ModbusConnector(Connector):
     def __init__(self, device: DeviceConfig) -> None:
         super().__init__(device)
-        self._client = AsyncModbusTcpClient(
-            device.host,
-            port=device.effective_port,
-            timeout=device.timeout,
-            retries=0,
-            reconnect_delay=0,
-        )
+        self._client: AsyncModbusTcpClient | None = None
 
     @property
     def connected(self) -> bool:
-        return bool(self._client.connected)
+        return self._client is not None and bool(self._client.connected)
 
     async def connect(self) -> None:
-        if not await self._client.connect():
+        # The pymodbus client binds to the running loop, so it is created here
+        # rather than in __init__. Reconnects are driven by the poller.
+        await self.close()
+        client = AsyncModbusTcpClient(
+            self.device.host,
+            port=self.device.effective_port,
+            timeout=self.device.timeout,
+            retries=0,
+            reconnect_delay=0,
+        )
+        if not await client.connect():
+            client.close()
             raise ConnectorError(
                 f"cannot connect to {self.device.host}:{self.device.effective_port}"
             )
+        self._client = client
 
     async def close(self) -> None:
-        self._client.close()
+        client, self._client = self._client, None
+        if client is not None:
+            client.close()
+
+    def _require(self) -> AsyncModbusTcpClient:
+        if self._client is None:
+            raise ConnectorError("not connected")
+        return self._client
 
     async def _read_block(self, area: RegisterType, address: int, count: int) -> list[Any]:
+        client = self._require()
         unit = self.device.unit_id
         try:
             if area is RegisterType.HOLDING:
-                rr = await self._client.read_holding_registers(address, count=count, device_id=unit)
+                rr = await client.read_holding_registers(address, count=count, device_id=unit)
             elif area is RegisterType.INPUT:
-                rr = await self._client.read_input_registers(address, count=count, device_id=unit)
+                rr = await client.read_input_registers(address, count=count, device_id=unit)
             elif area is RegisterType.COIL:
-                rr = await self._client.read_coils(address, count=count, device_id=unit)
+                rr = await client.read_coils(address, count=count, device_id=unit)
             else:
-                rr = await self._client.read_discrete_inputs(address, count=count, device_id=unit)
+                rr = await client.read_discrete_inputs(address, count=count, device_id=unit)
         except (ModbusException, OSError) as exc:
             raise ConnectorError(f"read {area}@{address} failed: {exc}") from exc
         if rr.isError():
@@ -114,14 +128,15 @@ class ModbusConnector(Connector):
         return values
 
     async def write(self, tag: TagConfig, raw_value: Any) -> None:
+        client = self._require()
         unit = self.device.unit_id
         address = tag.address or 0
         try:
             if tag.register_type is RegisterType.COIL:
-                rr = await self._client.write_coil(address, bool(raw_value), device_id=unit)
+                rr = await client.write_coil(address, bool(raw_value), device_id=unit)
             elif tag.register_type is RegisterType.HOLDING:
                 words = encode_value(raw_value, tag.datatype, tag.byte_order, tag.word_order)
-                rr = await self._client.write_registers(address, words, device_id=unit)
+                rr = await client.write_registers(address, words, device_id=unit)
             else:
                 raise ValueError(f"tag '{tag.name}' is read-only ({tag.register_type})")
         except (ModbusException, OSError) as exc:
